@@ -51,6 +51,9 @@
     "timer": "Timer",
     "boost": "Boost",
     "airing": "Airing",
+    "motor_test": "Motor test",
+    "humidity_sinking": "Humidity falling",
+    "delayed_start": "Delayed start",
     "pause": "Pause"
   }
 }

@@ -34,6 +34,13 @@ class IntelliventSkyDevice extends Homey.Device {
     // The fan's own 'authenticated' flag from its last status report. null
     // means unknown (no report since the session was (re)authenticated).
     this._lastAuthenticated = null;
+    // The fan's answer to this session's last key write, read from its
+    // authentication-confirmation characteristic: true = accepted, false =
+    // rejected, null = unknown (no key written yet, or it could not be read).
+    // Preferred over the status packet's byte 7, which upstream no longer
+    // treats as an authentication flag.
+    this._authConfirmed = null;
+    this._authDisagreement = null;
     // When the current connection was established (0 = not connected), used
     // to tell a stable link from one that keeps dropping right away
     this._connectedAt = 0;
@@ -741,6 +748,7 @@ class IntelliventSkyDevice extends Homey.Device {
     this._deviceConfig = {};
     // A new session authenticates again; its state is unknown until reported
     this._lastAuthenticated = null;
+    this._authConfirmed = null;
   }
 
   /**
@@ -877,7 +885,7 @@ class IntelliventSkyDevice extends Homey.Device {
     // The connect only fetches a code when none is stored, so a stored but
     // stale code survives it. Ask the fan directly - it hands out the current
     // code while in pairing mode - past the cooldown, since the user asked.
-    if (!sensorData.authenticated) {
+    if (!this._isAuthenticated(sensorData)) {
       onProgress(t('progress_auth'));
       this._lastAuthRegenTime = 0;
       await this._refreshAuthentication();
@@ -887,7 +895,7 @@ class IntelliventSkyDevice extends Homey.Device {
 
     // Report what the fan says, not whether a code is stored: a stored code
     // the fan does not accept is not control
-    const { authenticated } = sensorData;
+    const authenticated = this._isAuthenticated(sensorData);
     const readOnly = this._isReadOnly();
     this.log(`Repair complete: authenticated=${authenticated} readOnly=${readOnly}`);
 
@@ -1163,6 +1171,7 @@ class IntelliventSkyDevice extends Homey.Device {
     const charUuids = [
       { key: 'deviceStatus', uuid: Constants.DEVICE_STATUS },
       { key: 'auth', uuid: Constants.AUTH },
+      { key: 'authConfirmation', uuid: Constants.AUTH_CONFIRMATION },
       { key: 'humidity', uuid: Constants.HUMIDITY },
       { key: 'lightVoc', uuid: Constants.LIGHT_VOC },
       { key: 'constantSpeed', uuid: Constants.CONSTANT_SPEED },
@@ -1284,9 +1293,9 @@ class IntelliventSkyDevice extends Homey.Device {
     // with it, otherwise the fan keeps ignoring every command
     try {
       await this._writeAuthCode(authCode);
-      // Unknown until the fan reports again - the 'false' from before this
-      // write must not keep blocking commands
-      this._lastAuthenticated = null;
+      // Unknown until the fan reports again (or known now, when it confirmed)
+      // - the 'false' from before this write must not keep blocking commands
+      this._lastAuthenticated = this._authConfirmed;
       return true;
     } catch (err) {
       this.error(`Picked up an auth code but could not authenticate: ${err.message}`);
@@ -1307,7 +1316,58 @@ class IntelliventSkyDevice extends Homey.Device {
     }
     const authBuffer = Parser.encodeAuthCode(authCode);
     await this._gattWrite(char, authBuffer, 'Auth');
-    this.log('Authentication successful');
+    await this._confirmAuthentication();
+  }
+
+  /**
+   * Ask the fan whether it accepted the key just written. A write
+   * acknowledgement says nothing: the fan acks a wrong key too and then
+   * silently ignores commands. A rejection is recorded, not thrown, so the
+   * device stays connected and readable (read-only) like before.
+   */
+  async _confirmAuthentication() {
+    const char = this._characteristics.authConfirmation;
+    this._authConfirmed = null;
+    if (!char) {
+      this.log('Auth key written (no confirmation characteristic, relying on the status packet)');
+      return;
+    }
+    try {
+      await new Promise((resolve) => {
+        this.homey.setTimeout(resolve, Constants.AUTH_CONFIRM_DELAY);
+      });
+      const data = await this._gattRead(char, 'Auth confirmation');
+      if (data.length === 0) {
+        this.log('Auth confirmation was empty, relying on the status packet');
+        return;
+      }
+      this._authConfirmed = data.readUInt8(0) === 1;
+      this.log(`Auth key written, fan ${this._authConfirmed ? 'confirmed' : 'REJECTED'} it (confirmation byte ${data.readUInt8(0)})`);
+    } catch (err) {
+      // A dead link must still trigger the reconnect path; any other failure
+      // just means this fan gives no usable confirmation
+      if (err.connectionLost) throw err;
+      this.log(`Could not read auth confirmation (${err.message}), relying on the status packet`);
+    }
+  }
+
+  /**
+   * Whether the fan accepted this session's key. The confirmation read after
+   * the key write wins; the status packet's byte 7 is only the fallback.
+   * @param {object} sensorData - Parsed sensor data
+   * @returns {boolean}
+   */
+  _isAuthenticated(sensorData) {
+    // Log a disagreement once per change, not on every poll
+    const disagreement = this._authConfirmed !== null && this._authConfirmed !== sensorData.authenticated
+      ? `${this._authConfirmed}/${sensorData.authenticated}` : null;
+    if (disagreement !== this._authDisagreement) {
+      this._authDisagreement = disagreement;
+      if (disagreement) {
+        this.log(`Auth state: confirmation says ${this._authConfirmed}, status byte 7 says ${sensorData.authenticated} - using the confirmation`);
+      }
+    }
+    return this._authConfirmed ?? sensorData.authenticated;
   }
 
   /**
@@ -1627,14 +1687,15 @@ class IntelliventSkyDevice extends Homey.Device {
     }
     this._unavailableKey = undefined;
 
-    this._lastAuthenticated = sensorData.authenticated;
+    const authenticated = this._isAuthenticated(sensorData);
+    this._lastAuthenticated = authenticated;
 
     // Surface unauthenticated state: the fan silently ignores writes when not
     // authenticated, which would otherwise look like working control. The
     // read-only case (auth code 00000000) is the one that most needs a banner.
     // Applied on change only.
     let warningKey = null;
-    if (!sensorData.authenticated) {
+    if (!authenticated) {
       warningKey = this._isReadOnly() ? 'errors.read_only' : 'errors.not_authenticated';
     }
     if (warningKey !== this._warningKey) {

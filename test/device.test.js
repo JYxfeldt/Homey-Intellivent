@@ -385,3 +385,56 @@ test('implausible signal strength values are ignored', async () => {
     assert.strictEqual(device.getCapabilityValue('measure_signal_strength'), -59, `ignores ${bad}`);
   }
 });
+
+// The fan answers a key write on a separate confirmation characteristic.
+// Tests add it here because most fakes do not model it (and then rely on the
+// status packet's byte 7, the fallback).
+function addConfirmation(device, value) {
+  const char = new FakeCharacteristic(Constants.AUTH_CONFIRMATION, value);
+  device.peripheral.chars.authConfirmation = char;
+  device.peripheral.services[0].characteristics.push(char);
+  return char;
+}
+
+test('a key the fan confirms is authenticated even when status byte 7 is zero', async () => {
+  const device = await make();
+  addConfirmation(device, Buffer.from([1]));
+  device.peripheral.chars.deviceStatus.onRead = async () => sensorBuffer({ authenticated: 0 });
+
+  await device._connect();
+  await device._fetchSensorData();
+
+  assert.strictEqual(device._authConfirmed, true);
+  assert.strictEqual(device._lastAuthenticated, true);
+  assert.strictEqual(device.warning, null);
+});
+
+test('a key the fan rejects is not authenticated even when status byte 7 is set', async () => {
+  const device = await make();
+  addConfirmation(device, Buffer.from([0]));
+  device.peripheral.chars.deviceStatus.onRead = async () => sensorBuffer({ authenticated: 1 });
+
+  await device._connect();
+  await device._fetchSensorData();
+
+  assert.strictEqual(device._authConfirmed, false);
+  assert.strictEqual(device._lastAuthenticated, false);
+  assert.strictEqual(device.warning, 'errors.not_authenticated');
+});
+
+test('an unreadable confirmation falls back to the status packet', async () => {
+  const device = await make();
+  const char = addConfirmation(device, Buffer.alloc(0)); // empty answer
+  device.peripheral.chars.deviceStatus.onRead = async () => sensorBuffer({ authenticated: 1 });
+
+  await device._connect();
+  await device._fetchSensorData();
+  assert.strictEqual(device._authConfirmed, null);
+  assert.strictEqual(device._lastAuthenticated, true);
+
+  char.onRead = async () => {
+    throw new Error('read not permitted');
+  };
+  await device._writeAuthCode('a1b2c3d4');
+  assert.strictEqual(device._authConfirmed, null);
+});
