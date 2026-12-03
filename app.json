@@ -1,6 +1,6 @@
 {
   "id": "com.intellivent.fresh",
-  "version": "0.4.18",
+  "version": "0.4.19",
   "compatibility": ">=12.2.0",
   "sdk": 3,
   "platforms": ["local"],
@@ -279,6 +279,27 @@
           "title": {
             "en": "Airing",
             "sv": "Vädring"
+          }
+        },
+        {
+          "id": "motor_test",
+          "title": {
+            "en": "Motor test",
+            "sv": "Motortest"
+          }
+        },
+        {
+          "id": "humidity_sinking",
+          "title": {
+            "en": "Humidity falling",
+            "sv": "Luftfuktighet sjunker"
+          }
+        },
+        {
+          "id": "delayed_start",
+          "title": {
+            "en": "Delayed start",
+            "sv": "Fördröjd start"
           }
         },
         {
@@ -574,6 +595,27 @@
                 "label": {
                   "en": "Airing",
                   "sv": "Vädring"
+                }
+              },
+              {
+                "id": "motor_test",
+                "label": {
+                  "en": "Motor test",
+                  "sv": "Motortest"
+                }
+              },
+              {
+                "id": "humidity_sinking",
+                "label": {
+                  "en": "Humidity falling",
+                  "sv": "Luftfuktighet sjunker"
+                }
+              },
+              {
+                "id": "delayed_start",
+                "label": {
+                  "en": "Delayed start",
+                  "sv": "Fördröjd start"
                 }
               },
               {

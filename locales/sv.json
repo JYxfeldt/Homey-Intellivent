@@ -51,6 +51,9 @@
     "timer": "Timer",
     "boost": "Boost",
     "airing": "Vädring",
+    "motor_test": "Motortest",
+    "humidity_sinking": "Luftfuktighet sjunker",
+    "delayed_start": "Fördröjd start",
     "pause": "Paus"
   }
 }

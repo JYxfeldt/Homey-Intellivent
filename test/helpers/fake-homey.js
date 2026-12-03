@@ -12,6 +12,9 @@ const { EventEmitter } = require('node:events');
 
 const Constants = require('../../lib/intellivent-constants');
 
+// The real 1 s wait for the fan's auth confirmation would slow every test
+Constants.AUTH_CONFIRM_DELAY = 0;
+
 class FakeDevice {
 
   constructor({

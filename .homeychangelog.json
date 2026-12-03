@@ -66,5 +66,9 @@
   "0.4.18": {
     "en": "Maintenance: security update of the developer tooling. No change to how the app works.",
     "sv": "Underhåll: säkerhetsuppdatering av utvecklingsverktygen. Ingen ändring av hur appen fungerar."
+  },
+  "0.4.19": {
+    "en": "The fan's modes are now recognised more reliably, including Airing, Motor test, Humidity falling and Delayed start, and the app now asks the fan directly whether it accepted Homey's pairing key.",
+    "sv": "Fläktens lägen känns nu igen på ett mer tillförlitligt sätt, bland annat Vädring, Motortest, Luftfuktighet sjunker och Fördröjd start, och appen frågar nu fläkten direkt om den godkänt Homeys parkopplingsnyckel."
   }
 }
