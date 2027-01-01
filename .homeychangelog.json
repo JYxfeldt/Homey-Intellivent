@@ -66,5 +66,9 @@
   "0.4.18": {
     "en": "Maintenance: security update of the developer tooling. No change to how the app works.",
     "sv": "Underhåll: säkerhetsuppdatering av utvecklingsverktygen. Ingen ändring av hur appen fungerar."
+  },
+  "0.4.19": {
+    "en": "Maintenance: security update of the developer tooling. No change to how the app works.",
+    "sv": "Underhåll: säkerhetsuppdatering av utvecklingsverktygen. Ingen ändring av hur appen fungerar."
   }
 }
