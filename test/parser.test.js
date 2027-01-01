@@ -62,8 +62,8 @@ test('parseSensorData maps the real mode byte values', () => {
     const data = Parser.parseSensorData(sensorBuffer({ mode: Number(raw) }));
     assert.strictEqual(data.mode, expected, `mode ${raw}`);
   }
-  // The old (wrong) sequential values must now be unknown
-  for (const raw of [1, 2, 3, 4, 5, 7]) {
+  // Unknown trigger values stay unknown rather than guessed
+  for (const raw of [10, 12, 13, 15]) {
     const data = Parser.parseSensorData(sensorBuffer({ mode: raw }));
     assert.strictEqual(data.mode, null, `mode ${raw} must be unknown`);
   }
@@ -164,4 +164,18 @@ test('uuidMatches accepts the 16-bit short form of standard UUIDs', () => {
   assert.strictEqual(Parser.uuidMatches('2a26', Constants.FIRMWARE_VERSION), true);
   assert.strictEqual(Parser.uuidMatches('00002A26-0000-1000-8000-00805F9B34FB', Constants.FIRMWARE_VERSION), true);
   assert.strictEqual(Parser.uuidMatches('2a27', Constants.FIRMWARE_VERSION), false);
+});
+
+test('the mode byte is decoded by nibble, so the motor code does not hide the trigger', () => {
+  // Low nibble = trigger, high nibble = motor code (pyfreshintellivent docs)
+  assert.strictEqual(Parser.decodeMode(0x34), 'voc');
+  assert.strictEqual(Parser.decodeMode(0x54), 'voc', '0x54 is VOC too');
+  assert.strictEqual(Parser.decodeMode(0x45), 'airing');
+  assert.strictEqual(Parser.decodeMode(0x08), 'motor_test');
+  assert.strictEqual(Parser.decodeMode(0x09), 'humidity_sinking');
+  assert.strictEqual(Parser.decodeMode(0x0B), 'delayed_start');
+  // With no trigger the motor code tells off from constant speed
+  assert.strictEqual(Parser.decodeMode(0x00), 'off');
+  assert.strictEqual(Parser.decodeMode(0x10), 'constant_speed');
+  assert.strictEqual(Parser.decodeMode(0x20), null);
 });
